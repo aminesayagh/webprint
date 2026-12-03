@@ -354,3 +354,10 @@ def test_board_without_sections_shows_each_page_whole_per_breakpoint(tmp_path):
         assert round(image["height"]) == round(manifest["screenshot"]["height_px"] / dsf * 0.5)  # the whole page
     texts = [e["text"] for e in scene["elements"] if e["type"] == "text"]
     assert texts[0].startswith("Responsive") and "full page" in texts
+
+
+def test_z_order_keys_increase_as_text():
+    from section_scan.board import _index
+    keys = [_index(n) for n in range(62 + 62 * 62 + 5)]
+    assert keys[:2] == ["a0", "a1"] and keys[62] == "b00"
+    assert keys == sorted(keys) and len(set(keys)) == len(keys)

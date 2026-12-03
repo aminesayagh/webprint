@@ -359,6 +359,22 @@ def _image(id_: str, x: float, y: float, w: float, h: float, file_id: str) -> di
     return el
 
 
+_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"  # ASCII order, so keys sort as text
+
+
+def _index(n: int) -> str:
+    """Excalidraw's fractional z-order key for the n-th element: a0…az, then b00…bzz, then c000…"""
+    head, width = "a", 1
+    while n >= len(_DIGITS) ** width:
+        n -= len(_DIGITS) ** width
+        head, width = chr(ord(head) + 1), width + 1
+    digits = ""
+    for _ in range(width):
+        n, d = divmod(n, len(_DIGITS))
+        digits = _DIGITS[d] + digits
+    return head + digits
+
+
 def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) -> dict:
     """An Excalidraw scene: pages left to right, each as a column per breakpoint (laptop, tablet, mobile)
     with its sections top to bottom, or the whole page as one image; a note at the top left of every
@@ -398,6 +414,8 @@ def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) ->
                 widest = max(widest, w)
             left += widest + GAP_BREAKPOINT
         left += GAP_X - GAP_BREAKPOINT
+    for n, el in enumerate(elements):
+        el["index"] = _index(n)  # Excalidraw+ refuses elements without their z-order key
     return {
         "type": "excalidraw", "version": 2, "source": "section-scan",
         "elements": elements, "appState": {"viewBackgroundColor": "#ffffff", "gridSize": None}, "files": files,
