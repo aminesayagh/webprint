@@ -68,7 +68,7 @@ def test_board_has_a_column_per_page_and_breakpoint_with_sections_top_to_bottom(
     xs = [n["x"] for n in notes]
     assert all(a < b for a, b in zip(xs, xs[1:])) and len({n["y"] for n in notes}) == 1
     assert "Candidates (landmarks)" in notes[0]["text"] and "Responsive" in notes[1]["text"]
-    assert [n["text"].splitlines()[-1] for n in notes[1:]] == ["laptop · 1440×900", "tablet · 768×1024", "mobile · 390×844"]
+    assert all(n["text"] == "Responsive" for n in notes[1:])  # the title only: no link, no breakpoint
     columns = {n["id"].removesuffix("-note"): n for n in notes}
     for prefix, note in columns.items():
         images = [e for e in scene["elements"] if e["type"] == "image" and e["id"].startswith(prefix + "-s")]
@@ -281,7 +281,8 @@ def test_board_image_keeps_the_shot_proportions(covered, tmp_path):
     scene = json.loads(out.read_text())
     for image in (e for e in scene["elements"] if e["type"] == "image"):
         png = base64.b64decode(scene["files"][image["fileId"]]["dataURL"].split(",", 1)[1])
-        assert (image["width"], image["height"]) == struct.unpack(">II", png[16:24])  # drawn unstretched
+        w, h = struct.unpack(">II", png[16:24])
+        assert (image["width"] * 2, image["height"] * 2) == (w, h)  # every pixel kept, drawn at half size, unstretched
 
 
 def test_sections_sharing_a_position_keep_their_own_shots(covered, tmp_path):
