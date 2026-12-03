@@ -689,23 +689,31 @@ def _heading_and_preview(message: list) -> tuple[str | None, str]:
 
 @app.command()
 def board(
-    runs: list[Path] = typer.Argument(None, help="Run or three-breakpoint directories. Default: every report in ./runs."),
+    runs: list[Path] = typer.Argument(None, help="Run or three-breakpoint directories. Default: the latest capture of each page in ./runs."),
     output: Path = typer.Option(Path("boards/sections.excalidraw"), "--output", "-o", help="Excalidraw file to write."),
+    sections: bool = typer.Option(False, help="Split each page into its sections (needs `report`). Default: one full-length image per page."),
 ) -> None:
-    """One Excalidraw board of every page: a row per page with a note at its top left, sections left to right.
+    """One Excalidraw board of every page: pages left to right, a column per breakpoint with a note at its top
+    left, then the whole page, or its sections top to bottom with --sections.
 
-    Uses report-classified.json labels when present; three-breakpoint captures show their laptop layout.
+    Uses report-classified.json labels when present.
     """
+    def ready(p: Path) -> bool:
+        if sections:
+            return (p / "report.json").exists()
+        return (p / "manifest.json").exists() or site_runs(p) is not None
+
     if runs:
-        targets = [r for r in runs if (r / "report.json").exists()]
+        targets = [r for r in runs if ready(r)]
     else:
-        targets = latest_per_page(p for p in sorted(Path("runs").iterdir()) if p.is_dir() and (p / "report.json").exists())
+        targets = latest_per_page(p for p in sorted(Path("runs").iterdir()) if p.is_dir() and ready(p))
     if not targets:
-        console.print("[red]Error:[/] no report.json found; run `section-scan report <run>` first.")
+        hint = "run `section-scan report <run>` first" if sections else "run `section-scan capture <url>` first"
+        console.print(f"[red]Error:[/] no capture found; {hint}.")
         raise typer.Exit(2)
     with Cropper() as cropper:
-        scene = build_board(targets, cropper)
+        scene = build_board(targets, cropper, sections)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(scene))
     images = sum(e["type"] == "image" for e in scene["elements"])
-    console.print(f"Board → {output}  ({len(targets)} pages, {images} sections)")
+    console.print(f"Board → {output}  ({len(targets)} pages, {images} images)")

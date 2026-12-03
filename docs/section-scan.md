@@ -107,8 +107,11 @@ Each load is a normal run in `DIR/laptop`, `DIR/tablet`, `DIR/mobile`, so `revie
     column built from that breakpoint's own screenshot. The note at each column's top left has the title,
     link, industry and scope once classified, and the breakpoint. A single-viewport capture has one
     column.
-  - **Sections:** top to bottom in each column, each with a note at its top left (its confirmed or
-    proposed label, or its role). A section hidden at a breakpoint is absent from that column.
+  - **Whole pages by default:** each column holds the full-length screenshot of the page, so `capture`
+    alone is enough.
+  - **Sections, with `--sections`:** top to bottom in each column, each with a note at its top left (its
+    confirmed or proposed label, or its role). A section hidden at a breakpoint is absent from that column.
+    This needs `detect` and `report` first.
   - **Which captures:** without arguments it takes the most recent capture of each page in `./runs`;
     pass folders to choose.
 

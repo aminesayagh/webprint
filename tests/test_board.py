@@ -57,7 +57,7 @@ def test_report_saves_one_screenshot_per_section(runs):
 def test_board_has_a_column_per_page_and_breakpoint_with_sections_top_to_bottom(runs, tmp_path):
     root, single, site = runs
     out = tmp_path / "board.excalidraw"
-    result = cli("board", single, site, "-o", out)
+    result = cli("board", single, site, "-o", out, "--sections")
     assert result.exit_code == 0, result.output
     scene = json.loads(out.read_text())
     assert scene["type"] == "excalidraw" and scene["version"] == 2
@@ -105,7 +105,7 @@ def test_board_uses_classified_labels_and_page_classification(runs, tmp_path):
     report["classification"] = {"industry": {"label": "software_it", "confidence": 1.0}, "scope": {"label": "company_site", "confidence": 0.8}}
     (copy / "report-classified.json").write_text(json.dumps(report))
     out = tmp_path / "board.excalidraw"
-    assert cli("board", copy, "-o", out).exit_code == 0
+    assert cli("board", copy, "-o", out, "--sections").exit_code == 0
     texts = [e["text"] for e in json.loads(out.read_text())["elements"] if e["type"] == "text"]
     assert any(t.endswith(". hero") for t in texts)
     assert "industry: software_it · scope: company_site" in texts[0]  # the page note comes first
@@ -119,7 +119,7 @@ def test_board_default_collects_each_page_once_from_runs(runs, tmp_path, monkeyp
     manifest["captured_at"] = "2020-01-01T00:00:00Z"  # an earlier capture of the same page
     (older / "manifest.json").write_text(json.dumps(manifest))
     monkeypatch.chdir(root.parent)
-    result = cli("board")
+    result = cli("board", "--sections")
     assert result.exit_code == 0 and "2 pages" in result.output  # the older folder is left out
     assert (root.parent / "boards" / "sections.excalidraw").exists()
 
@@ -127,7 +127,7 @@ def test_board_default_collects_each_page_once_from_runs(runs, tmp_path, monkeyp
 def test_each_breakpoint_column_is_cropped_from_its_own_screenshot(runs, tmp_path):
     _, _, site = runs
     out = tmp_path / "board.excalidraw"
-    assert cli("board", site, "-o", out).exit_code == 0
+    assert cli("board", site, "-o", out, "--sections").exit_code == 0
     scene = json.loads(out.read_text())
     n = next(n for n, s in enumerate(json.loads((site / "report.json").read_text())["sections"], 1) if s["id"] == "app")
     label = next(e for e in scene["elements"] if e["id"].startswith("page0-mobile-s") and e.get("text", "").startswith(f"{n}. "))
@@ -165,7 +165,7 @@ def test_section_screenshot_hides_sections_and_floating_elements_covering_it(cov
 def test_board_uses_the_clean_section_screenshot(covered, tmp_path):
     run, index = covered
     out = tmp_path / "board.excalidraw"
-    assert cli("board", run, "-o", out).exit_code == 0
+    assert cli("board", run, "-o", out, "--sections").exit_code == 0
     scene = json.loads(out.read_text())
     image = next(e for e in scene["elements"] if e["id"] == f"page0-page-s{index}")
     png = base64.b64decode(scene["files"][image["fileId"]]["dataURL"].split(",", 1)[1])
@@ -277,7 +277,7 @@ def test_section_the_offline_copy_lays_out_differently_keeps_the_live_pixels(tmp
 def test_board_image_keeps_the_shot_proportions(covered, tmp_path):
     run, _ = covered
     out = tmp_path / "board.excalidraw"
-    assert cli("board", run, "-o", out).exit_code == 0
+    assert cli("board", run, "-o", out, "--sections").exit_code == 0
     scene = json.loads(out.read_text())
     for image in (e for e in scene["elements"] if e["type"] == "image"):
         png = base64.b64decode(scene["files"][image["fileId"]]["dataURL"].split(",", 1)[1])
@@ -293,7 +293,7 @@ def test_sections_sharing_a_position_keep_their_own_shots(covered, tmp_path):
     report["sections"][other]["position"] = report["sections"][index]["position"]  # a layer over the first
     (shared / "report.json").write_text(json.dumps(report))
     out = tmp_path / "board.excalidraw"
-    assert cli("board", shared, "-o", out).exit_code == 0
+    assert cli("board", shared, "-o", out, "--sections").exit_code == 0
     scene = json.loads(out.read_text())
     ids = {e["id"]: e["fileId"] for e in scene["elements"] if e["type"] == "image"}
     first, layer = sorted((index, other))
@@ -336,3 +336,21 @@ def test_section_with_canvas_keeps_the_live_pixels(covered):
     top = report["sections"][drawn]["position"]["y"]
     x, y = canvas["bounds"]["x"] + 20, canvas["bounds"]["y"] - top + 20
     assert pixel(first_shot(run, drawn), int(x), int(y)) == [250, 200, 0]  # the script's drawing, kept
+
+
+def test_board_without_sections_shows_each_page_whole_per_breakpoint(tmp_path):
+    out = tmp_path / "responsive"
+    url = (FIXTURES / "responsive.html").resolve().as_uri()
+    assert cli("capture", url, "-o", out).exit_code == 0  # no detect or report needed
+    board = tmp_path / "board.excalidraw"
+    result = cli("board", out, "-o", board)
+    assert result.exit_code == 0, result.output
+    scene = json.loads(board.read_text())
+    images = [e for e in scene["elements"] if e["type"] == "image"]
+    assert len(images) == 3  # one per breakpoint
+    for bp, image in zip(("laptop", "tablet", "mobile"), images):
+        manifest = json.loads((out / bp / "manifest.json").read_text())
+        dsf = manifest["device_scale_factor"]
+        assert round(image["height"]) == round(manifest["screenshot"]["height_px"] / dsf * 0.5)  # the whole page
+    texts = [e["text"] for e in scene["elements"] if e["type"] == "text"]
+    assert texts[0].startswith("Responsive") and "full page" in texts
