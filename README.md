@@ -18,7 +18,7 @@ and page layouts, so you can capture each layout once instead of every page.
 |---|---|---|
 | **`section-scan`** | One URL | The page's sections at laptop, tablet and mobile sizes: boundaries with evidence, content as a tree, one screenshot per section, an HTML report |
 | **`section-scan classify`** | A captured page | A label per section (`hero`, `pricing`, `faq`, …) and for the page (industry, page type), proposed by an AI model and confirmed by you |
-| **`section-scan board`** | Captured pages | One Excalidraw board with every page side by side, per breakpoint, sections annotated |
+| **`section-scan board`** | Captured pages | One Excalidraw board with every page side by side, per breakpoint, whole or split into annotated sections |
 | **`route-map`** | A site's home URL | Its route families (`/product/{product_slug}` instead of 1,000 URLs), page roles and distinct layouts |
 
 ## Quick start

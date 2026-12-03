@@ -265,14 +265,19 @@ def latest_per_page(targets) -> list[Path]:
     return sorted(t for _, t in best.values())
 
 
-def _columns(target: Path) -> list[dict]:
+def _columns(target: Path, sections: bool = True) -> list[dict]:
     """A page's columns: one per breakpoint (laptop, tablet, mobile), or one for a single-viewport capture.
 
-    Each holds its note, its breakpoint's screenshot and the sections shown at that breakpoint.
+    Each holds its note, its breakpoint's screenshot and the sections shown at that breakpoint. Without
+    sections, the whole page is one image, and no report is needed.
     """
     runs = site_runs(target) or {None: target}
-    report_path = target / "report-classified.json"
-    report = json.loads((report_path if report_path.exists() else target / "report.json").read_text())
+    report_path = next((p for p in (target / "report-classified.json", target / "report.json") if p.exists()), None)
+    if sections or report_path:
+        report = json.loads(report_path.read_text())
+    else:
+        first = Manifest.model_validate_json((next(iter(runs.values())) / "manifest.json").read_text())
+        report = {"title": first.title, "link": first.final_url or first.input_url}
     lines = [report.get("title") or "(no title)", report.get("link") or ""]
     page_class = report.get("classification") or {}
     if page_class:
@@ -280,21 +285,27 @@ def _columns(target: Path) -> list[dict]:
     columns = []
     for bp, run in runs.items():
         manifest = Manifest.model_validate_json((run / "manifest.json").read_text())
-        sections = []
-        for n, s in enumerate(report["sections"], 1):
+        shown = []
+        if not sections:
+            dsf = manifest.device_scale_factor
+            # ponytail: one image per page; Chrome's canvas caps a crop near 32,000 px tall (about 64,000 CSS px
+            # at board scale), stack slices if a page ever goes past that.
+            full = {"x": 0, "y": 0, "width": manifest.screenshot.width_px / dsf, "height": manifest.screenshot.height_px / dsf}
+            shown.append(("full page", full))
+        for n, s in enumerate(report["sections"] if sections else [], 1):
             pos = s["position"].get(bp) if bp else s["position"]
             if not pos or pos["width"] <= 0 or pos["height"] <= 0:
                 continue  # not shown at this breakpoint
             label = (s.get("classification") or {}).get("label") or s["role"]
-            sections.append((f"{n}. {label}", pos))
+            shown.append((f"{n}. {label}", pos))
         viewport = f"{bp} · {manifest.viewport.width}×{manifest.viewport.height}" if bp else None
         columns.append({
-            "shots": _saved_shots(run),
+            "shots": _saved_shots(run) if sections else {},
             "bp": bp or "page",
             "note": "\n".join(line for line in lines + [viewport] if line),
             "screenshot": run / manifest.screenshot.path,
             "dsf": manifest.device_scale_factor,
-            "sections": sections,
+            "sections": shown,
         })
     return columns
 
@@ -348,14 +359,15 @@ def _image(id_: str, x: float, y: float, w: float, h: float, file_id: str) -> di
     return el
 
 
-def build_board(targets: list[Path], cropper: Cropper) -> dict:
+def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) -> dict:
     """An Excalidraw scene: pages left to right, each as a column per breakpoint (laptop, tablet, mobile)
-    with its sections top to bottom; a note at the top left of every column and section.
+    with its sections top to bottom, or the whole page as one image; a note at the top left of every
+    column and image.
     """
     elements, files = [], {}
     left = 0.0
     for c, target in enumerate(targets):
-        for column in _columns(target):
+        for column in _columns(target, sections):
             prefix = f"page{c}-{column['bp']}"
             note = _text(f"{prefix}-note", left, 0, column["note"], ROW_NOTE_SIZE)
             elements.append(note)
