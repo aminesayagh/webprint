@@ -298,11 +298,10 @@ def _columns(target: Path, sections: bool = True) -> list[dict]:
                 continue  # not shown at this breakpoint
             label = (s.get("classification") or {}).get("label") or s["role"]
             shown.append((f"{n}. {label}", pos))
-        viewport = f"{bp} · {manifest.viewport.width}×{manifest.viewport.height}" if bp else None
         columns.append({
             "shots": _saved_shots(run) if sections else {},
             "bp": bp or "page",
-            "note": "\n".join(line for line in lines + [viewport] if line),
+            "note": "\n".join(line for line in lines if line),  # no link, no breakpoint: the title is enough
             "screenshot": run / manifest.screenshot.path,
             "dsf": manifest.device_scale_factor,
             "sections": shown,
@@ -393,11 +392,10 @@ def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) ->
             for _, p in column["sections"]:
                 # The section's own screenshot (covering elements hidden) when saved; else a crop of the page.
                 if shot := (column["shots"].get(_key(p)) or [None]).pop(0):
-                    w, h = _png_size(png := shot.read_bytes())
-                    crops += cropper.crop(png, [(0, 0, w, h)], DISPLAY_SCALE / dsf)  # its own size, not the section's
+                    crops.append(shot.read_bytes())  # its own size, not the section's
                 else:
                     rect = (p["x"] * dsf, p["y"] * dsf, p["width"] * dsf, p["height"] * dsf)
-                    crops += cropper.crop(column["screenshot"].read_bytes(), [rect], DISPLAY_SCALE / dsf)
+                    crops += cropper.crop(column["screenshot"].read_bytes(), [rect])
             widest = note["width"]
             for i, ((label, pos), png) in enumerate(zip(column["sections"], crops)):
                 if png is None:
@@ -407,7 +405,8 @@ def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) ->
                     "mimeType": "image/png", "id": file_id, "created": 1, "lastRetrieved": 1,
                     "dataURL": "data:image/png;base64," + base64.b64encode(png).decode(),
                 }
-                w, h = _png_size(png)  # already at board scale
+                # Full-resolution pixels drawn at board size: zooming in on the board stays sharp.
+                w, h = (n * DISPLAY_SCALE / dsf for n in _png_size(png))
                 elements.append(_text(f"{prefix}-s{i}-note", left, y, label, NOTE_SIZE))
                 elements.append(_image(f"{prefix}-s{i}", left, y + NOTE_SIZE * 1.25 + 8, w, h, file_id))
                 y += NOTE_SIZE * 1.25 + 8 + h + GAP_Y

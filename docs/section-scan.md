@@ -108,7 +108,7 @@ Each load is a normal run in `DIR/laptop`, `DIR/tablet`, `DIR/mobile`, so `revie
   page.
   - **Columns:** pages left to right, each shown three times side by side (laptop, tablet, mobile), every
     column built from that breakpoint's own screenshot. The note at each column's top left has the title,
-    industry and scope once classified, and the breakpoint. A single-viewport capture has one
+    industry and scope once classified (no link, no breakpoint). A single-viewport capture has one
     column.
   - **Whole pages by default:** each column holds the full-length screenshot of the page, so `capture`
     alone is enough.

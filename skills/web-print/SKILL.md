@@ -52,7 +52,7 @@ Pick the routes that match the focus, get one URL per layout with
 One folder per page, numbered in the order they should appear on the board (left to right):
 
 ```bash
-uv run --project $R section-scan capture <url> -o $W/runs/01-<slug> --breakpoints laptop,mobile
+uv run --project $R section-scan capture <url> -o $W/runs/01-<slug> --breakpoints laptop,mobile --scale 2   # 2× density: sharp when zoomed
 ```
 
 **A blocked site stops everything.** If a capture fails, or a manifest's `http_status` is 401, 403, 429
