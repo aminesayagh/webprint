@@ -54,6 +54,9 @@ and config always give the same ordered result.
 | tablet | 768×1024 | iPad Mini (user agent, touch, mobile mode) |
 | mobile | 390×844 | iPhone 13 (user agent, touch, mobile mode) |
 
+`--breakpoints laptop,mobile` captures only the ones named. Capturing again into the same folder removes
+the breakpoints that are not chosen this time, so an older tablet load never shows up next to the new ones.
+
 Each load is a normal run in `DIR/laptop`, `DIR/tablet`, `DIR/mobile`, so `review`, `overlay`, `export` and
 `evaluate` work on each. `detect DIR` and `report DIR` handle all three, and `report DIR` writes the merged
 `DIR/report.json`:

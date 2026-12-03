@@ -124,3 +124,24 @@ def test_three_breakpoint_capture_replaces_an_older_single_capture(tmp_path):
     assert (out / "manifest.json").exists()
     assert cli("capture", url, "-o", out).exit_code == 0
     assert not (out / "manifest.json").exists() and (out / "laptop" / "manifest.json").exists()
+
+
+def test_chosen_breakpoints_replace_an_earlier_capture(tmp_path):
+    out = tmp_path / "responsive"
+    url = (FIXTURES / "responsive.html").resolve().as_uri()
+    assert cli("capture", url, "-o", out, "--breakpoints", "tablet").exit_code == 0
+    result = cli("capture", url, "-o", out, "--breakpoints", "laptop,mobile")
+    assert result.exit_code == 0, result.output
+    assert not (out / "tablet").exists()  # the earlier breakpoint does not leak into the new capture
+    assert cli("detect", out).exit_code == 0
+    assert cli("report", out).exit_code == 0
+    assert set(json.loads((out / "report.json").read_text())["breakpoints"]) == {"laptop", "mobile"}
+    board = tmp_path / "board.excalidraw"
+    assert cli("board", out, "-o", board).exit_code == 0
+    assert board.exists()
+
+
+def test_unknown_breakpoint_is_refused(tmp_path):
+    result = cli("capture", "https://example.com", "-o", tmp_path / "r", "--breakpoints", "laptop,watch")
+    assert result.exit_code == 2
+    assert not (tmp_path / "r").exists()
