@@ -277,8 +277,8 @@ def _columns(target: Path, sections: bool = True) -> list[dict]:
         report = json.loads(report_path.read_text())
     else:
         first = Manifest.model_validate_json((next(iter(runs.values())) / "manifest.json").read_text())
-        report = {"title": first.title, "link": first.final_url or first.input_url}
-    lines = [report.get("title") or "(no title)", report.get("link") or ""]
+        report = {"title": first.title}
+    lines = [report.get("title") or "(no title)"]  # no link: the board is for looking, not visiting
     page_class = report.get("classification") or {}
     if page_class:
         lines.append(" · ".join(f"{q}: {c.get('label') or '—'}" for q, c in page_class.items()))
