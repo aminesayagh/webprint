@@ -2,6 +2,7 @@ import json
 import math
 import os
 import shlex
+import shutil
 import tomllib
 import webbrowser
 from contextlib import nullcontext
@@ -57,7 +58,10 @@ def main() -> None:
 def capture(
     url: str,
     output: Path = typer.Option(..., "--output", "-o", help="New directory for this capture."),
-    width: int | None = typer.Option(None, min=1, help="Single viewport width (CSS px). Default: three breakpoints."),
+    breakpoints: str = typer.Option(
+        ",".join(BREAKPOINTS), help="Breakpoints to capture, comma-separated: laptop, tablet, mobile."
+    ),
+    width: int | None = typer.Option(None, min=1, help="Single viewport width (CSS px), instead of breakpoints."),
     height: int | None = typer.Option(None, min=1, help="Single viewport height (CSS px)."),
     scale: float = typer.Option(1.0, min=0.1, help="Device scale factor."),
     headed: bool = typer.Option(False, help="Show the browser window."),
@@ -68,20 +72,29 @@ def capture(
     """Visit URL and save screenshots, elements and manifests.
 
     By default the page is loaded three times, as a laptop, a tablet and a phone would load it, into
-    OUTPUT/laptop, OUTPUT/tablet and OUTPUT/mobile. --width/--height capture one viewport into OUTPUT.
+    OUTPUT/laptop, OUTPUT/tablet and OUTPUT/mobile. --breakpoints picks some of them; --width/--height
+    capture one viewport into OUTPUT.
     """
+    chosen = [bp.strip() for bp in breakpoints.split(",") if bp.strip()]
+    unknown = [bp for bp in chosen if bp not in BREAKPOINTS]
+    if unknown or not chosen:
+        raise typer.BadParameter(f"choose among {', '.join(BREAKPOINTS)}.", param_hint="--breakpoints")
     if not math.isfinite(scale):
         raise typer.BadParameter("must be a finite number.", param_hint="--scale")
     if manual_ready and not headed:
         raise typer.BadParameter("--manual-ready needs --headed so you can see the page.", param_hint="--manual-ready")
 
     if width is None and height is None:
-        targets = [(bp, output / bp, b.width, b.height, b.device) for bp, b in BREAKPOINTS.items()]
-        if any((t[1] / "manifest.json").exists() for t in targets):
+        targets = [(bp, output / bp, b.width, b.height, b.device) for bp, b in BREAKPOINTS.items() if bp in chosen]
+        if any((output / bp / "manifest.json").exists() for bp in BREAKPOINTS):
             console.print(f"[dim]Updating the previous capture in {output}[/]")
         # The merged reports are rebuilt from the new loads; an older single-viewport capture in the folder
-        # is replaced too, so the folder reads as one three-breakpoint capture.
+        # is replaced too, and so are breakpoints captured before but not chosen now, so the folder reads
+        # as one capture of the chosen breakpoints.
         replace_outputs(output)
+        for bp in BREAKPOINTS:
+            if bp not in chosen and (output / bp / "manifest.json").exists():
+                shutil.rmtree(output / bp)
     else:
         targets = [(None, output, width or 1440, height or 900, None)]
 
