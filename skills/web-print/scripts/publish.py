@@ -1,21 +1,32 @@
 #!/usr/bin/env python3
 """Publish a board file to Excalidraw+ as a new board:  publish.py board.excalidraw "<board name>"
 
-Creates the board in the collection Main, fills it, and prints its link. The workspace key is read from
-~/.config/excalidraw/api-key and never printed.
+Creates the board in your collection, fills it, and prints its link. Three settings, each from an
+environment variable or else from a file in ~/.config/excalidraw/ (the key is never printed):
+  EXCALIDRAW_API_KEY      or api-key      the workspace API key
+  EXCALIDRAW_WORKSPACE    or workspace    the workspace id, from a board link: app.excalidraw.com/s/<workspace>/...
+  EXCALIDRAW_COLLECTION   or collection   the id of the collection the key can write to
 """
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 API = "https://api.excalidraw.com/api/v1"
-WORKSPACE, MAIN = "5hCHI8t6PZ6", "RI6I7afabg"  # the key reaches the collection Main only
+
+
+def setting(name: str, file: str) -> str:
+    path = Path.home() / ".config/excalidraw" / file
+    value = os.environ.get(name) or (path.read_text().strip() if path.exists() else "")
+    if not value:
+        sys.exit(f"Missing setting: set {name}, or write it to {path}")
+    return value
 
 
 def call(method: str, path: str, body: bytes) -> dict:
-    key = (Path.home() / ".config/excalidraw/api-key").read_text().strip()
+    key = setting("EXCALIDRAW_API_KEY", "api-key")
     req = urllib.request.Request(f"{API}{path}", data=body, method=method, headers={
         "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
@@ -29,13 +40,16 @@ def call(method: str, path: str, body: bytes) -> dict:
 def main() -> None:
     board, name = Path(sys.argv[1]), sys.argv[2]
     scene = json.loads(board.read_text())
+    workspace = setting("EXCALIDRAW_WORKSPACE", "workspace")  # all settings checked before any board is made
+    collection = setting("EXCALIDRAW_COLLECTION", "collection")
+    setting("EXCALIDRAW_API_KEY", "api-key")
     if len(sys.argv) > 3:  # an existing empty board, from a run that failed after creating it
         scene_id = sys.argv[3]
     else:
-        created = call("POST", "/scenes", json.dumps({"name": name, "collectionId": MAIN}).encode())
+        created = call("POST", "/scenes", json.dumps({"name": name, "collectionId": collection}).encode())
         scene_id = (created.get("metadata") or created)["id"]
     call("PUT", f"/scenes/{scene_id}/content", json.dumps(scene).encode())
-    print(f"https://app.excalidraw.com/s/{WORKSPACE}/{scene_id}")
+    print(f"https://app.excalidraw.com/s/{workspace}/{scene_id}")
 
 
 if __name__ == "__main__":

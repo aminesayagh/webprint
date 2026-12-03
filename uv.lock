@@ -1666,39 +1666,6 @@ wheels = [
 ]
 
 [[package]]
-name = "section-scan"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "defusedxml" },
-    { name = "playwright" },
-    { name = "pydantic" },
-    { name = "rich" },
-    { name = "scrapy" },
-    { name = "typer" },
-    { name = "typesafe-sdk" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "defusedxml", specifier = ">=0.7.1" },
-    { name = "playwright", specifier = ">=1.63.0" },
-    { name = "pydantic", specifier = ">=2.14.0" },
-    { name = "rich", specifier = ">=15.0.0" },
-    { name = "scrapy", specifier = ">=2.19.0" },
-    { name = "typer", specifier = ">=0.27.3" },
-    { name = "typesafe-sdk", specifier = ">=0.7.4" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=9.1.1" }]
-
-[[package]]
 name = "service-identity"
 version = "26.1.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1842,6 +1809,39 @@ sdist = { url = "https://files.pythonhosted.org/packages/be/77/5138921cc21adf763
 wheels = [
     { url = "https://files.pythonhosted.org/packages/99/bb/e977329315ba4e14f6f6ca0fee7de816a80d161c115a181405bbab92aecf/w3lib-2.5.0-py3-none-any.whl", hash = "sha256:136fd5edfe64b53b8579838e2a7e803495bbbe6b69ddfaeed3c29a794b44f6ba", size = 37047, upload-time = "2026-09-30T10:10:53.179Z" },
 ]
+
+[[package]]
+name = "webprint"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "defusedxml" },
+    { name = "playwright" },
+    { name = "pydantic" },
+    { name = "rich" },
+    { name = "scrapy" },
+    { name = "typer" },
+    { name = "typesafe-sdk" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "defusedxml", specifier = ">=0.7.1" },
+    { name = "playwright", specifier = ">=1.63.0" },
+    { name = "pydantic", specifier = ">=2.14.0" },
+    { name = "rich", specifier = ">=15.0.0" },
+    { name = "scrapy", specifier = ">=2.19.0" },
+    { name = "typer", specifier = ">=0.27.3" },
+    { name = "typesafe-sdk", specifier = ">=0.7.4" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9.1.1" }]
 
 [[package]]
 name = "yarl"

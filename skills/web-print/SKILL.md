@@ -5,13 +5,16 @@ description: Turn a website, or part of it, into a new Excalidraw+ board of scre
 
 # web-print
 
-The user sends one request and gets back the link of a new Excalidraw+ board. The tools live in the
-webprint repository; this skill only decides what to run, in which order, and when to ask.
+The user sends one request and gets back the link of a new Excalidraw+ board. The `section-scan` and
+`route-map` commands do the work; this skill only decides what to run, in which order, and when to ask.
 
 ```
-R=/home/amine/projects/quickshop/webprint      # the repository
-S=$R/skills/web-print/scripts
+S=<this skill's base directory>/scripts
 ```
+
+**Before the first run:** `section-scan --help` must work, and publishing needs its three settings (see
+[publish.md](publish.md)). If either is missing, stop and point the user to the install steps of the
+webprint README: https://github.com/aminesayagh/webprint#install
 
 ## 1. Read the request
 
@@ -25,8 +28,8 @@ name: Example, product pages          (required)
 ```
 
 - **No `name`:** ask for it before doing anything else. It's the only question asked up front.
-- **`collection`:** the Excalidraw+ key reaches the collection **Main** only. If the user names another
-  one, say that the board goes to Main.
+- **`collection`:** boards go to the one collection set for publishing. If the user names another one,
+  say where the board goes; they can move it in the app.
 - **No `focus`:** capture only the URL given (and any `pages:`), without a map.
 - Public pages only: never log in, never fill a form.
 
@@ -36,8 +39,7 @@ Read [focus.md](focus.md), then:
 
 ```bash
 W=$(mktemp -d)
-U=$(curl -sL -o /dev/null -w '%{url_effective}' <url>)   # masayagh.com → www.masayagh.com: the map skips other hosts
-uv run --project $R route-map "$U" -o $W/route-map.json --summary $W/route-map.md
+route-map <url> -o $W/route-map.json --summary $W/route-map.md
 ```
 
 Pick the routes that match the focus, get one URL per layout with
@@ -52,7 +54,7 @@ Pick the routes that match the focus, get one URL per layout with
 One folder per page, numbered in the order they should appear on the board (left to right):
 
 ```bash
-uv run --project $R section-scan capture <url> -o $W/runs/01-<slug> --breakpoints laptop,mobile --scale 2   # 2× density: sharp when zoomed
+section-scan capture <url> -o $W/runs/01-<slug> --breakpoints laptop,mobile --scale 2   # 2× density: sharp when zoomed
 ```
 
 **A blocked site stops everything.** If a capture fails, or a manifest's `http_status` is 401, 403, 429
@@ -67,7 +69,7 @@ screenshot; see [labels.md](labels.md)).
 ## 5. Board and publish
 
 ```bash
-uv run --project $R section-scan board $W/runs/* -o $W/board.excalidraw          # add --sections if asked
+section-scan board $W/runs/* -o $W/board.excalidraw          # add --sections if asked
 python3 $S/publish.py $W/board.excalidraw "<name>"                                  # prints the link
 rm -rf $W                                                                           # no local copy is kept
 ```

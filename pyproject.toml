@@ -1,7 +1,7 @@
 [project]
-name = "section-scan"
+name = "webprint"
 version = "0.1.0"
-description = "Local CLI that detects and reviews the major sections of a webpage"
+description = "Capture a website as sections, layouts and routes, and lay it out on an Excalidraw board"
 readme = "README.md"
 authors = [
     { name = "aminesayagh", email = "aminesayagh1997@gmail.com" }

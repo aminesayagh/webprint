@@ -1,0 +1,8 @@
+{
+  "name": "web-print",
+  "version": "0.1.0",
+  "description": "Turn a website, or part of it, into an Excalidraw+ board of screenshots, from one request.",
+  "author": { "name": "aminesayagh" },
+  "repository": "https://github.com/aminesayagh/webprint",
+  "skills": ["./skills/"]
+}

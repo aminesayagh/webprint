@@ -3,7 +3,7 @@
 Only with `sections: yes`. After `detect` and `report` on a page folder:
 
 ```bash
-uv run --project $R section-scan label $W/runs/01-<slug>
+section-scan label $W/runs/01-<slug>
 ```
 
 - One Claude Haiku request per page, through the `claude` command already logged in on this machine: no
