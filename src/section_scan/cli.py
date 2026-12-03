@@ -2,6 +2,7 @@ import json
 import math
 import os
 import shlex
+import subprocess
 import shutil
 import tomllib
 import webbrowser
@@ -698,6 +699,34 @@ def _heading_and_preview(message: list) -> tuple[str | None, str]:
     heading = next((e["text"] for e in flat if e["tag"] in ("h1", "h2", "h3", "h4", "h5", "h6")), None)
     preview = " · ".join(e["text"] for e in flat if e["text"] != heading)
     return heading, (preview[:160] + "…") if len(preview) > 160 else preview
+
+
+@app.command()
+def label(
+    targets: list[Path] = typer.Argument(..., exists=True, file_okay=False, help="Run or three-breakpoint directories holding report.json."),
+) -> None:
+    """Label every section from its screenshot with Claude Haiku (the `claude` command), with no review.
+
+    One request per page. Writes report-classified.json, which `board --sections` reads.
+    """
+    from . import haiku
+
+    failed = False
+    for target in targets:
+        if not (target / "report.json").exists():
+            console.print(f"[red]{target}:[/] no report.json; run `section-scan report {target}` first.")
+            failed = True
+            continue
+        try:
+            out = haiku.label(target)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired, KeyError, ValueError) as e:
+            console.print(f"[red]{target}: labelling failed:[/] {escape_markup(str(e))}")
+            failed = True
+            continue
+        labels = [s["classification"]["label"] or "—" for s in json.loads(out.read_text())["sections"]]
+        console.print(f"[green]{target}:[/] {', '.join(labels)} → {out}")
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command()
