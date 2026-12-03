@@ -172,6 +172,22 @@ A compact summary next to `report.html`, with sections top to bottom (excluded o
 - **Older captures:** captures made before extractor 3 have no `id`, title or description, and only
   80-character text previews.
 
+## Labelling sections from screenshots (Haiku)
+
+```bash
+uv run section-scan label runs/example     # one label per section, no review
+```
+
+- **What it does:** sends every section screenshot of the page to Claude Haiku in one request, through the
+  `claude` command (Claude Code, already logged in: no API key in `.env`). Haiku answers with one label
+  per section, from the same registry as `classify` below.
+- **No review:** the labels are written straight into `report-classified.json`, where
+  `board --sections` shows them. An earlier `classify` result is the base, so its page classification
+  (industry, page type) stays; its section labels are replaced.
+- **Screenshots:** a three-breakpoint section is judged on the first breakpoint that shows it. A section
+  without a saved screenshot gets no label.
+- **Cost:** about 10 seconds and a fraction of a cent per page.
+
 ## Classifying sections (Jev)
 
 ```bash
