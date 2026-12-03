@@ -6,7 +6,7 @@ from pathlib import Path
 import typer
 from pydantic import ValidationError
 
-from .discovery import discover
+from .discovery import discover, final_seed
 from .export import summary as summarize
 from .inference import infer
 from .models import Config
@@ -48,6 +48,9 @@ def main(
             normalize(seed)
         except Rejected:
             raise typer.BadParameter(f"not an HTTP(S) URL: {seed}")
+        if (final := final_seed(seed)) != seed:
+            typer.echo(f"{seed} redirects to {final}: mapping that host.", err=True)
+            seed = final
         typer.echo(f"Discovering {seed} …", err=True)
         found = discover(seed, config)
         result = infer(found["urls"], config, seed=seed, observations=found["observations"],
