@@ -1,0 +1,11 @@
+{
+  "name": "webprint",
+  "owner": { "name": "aminesayagh" },
+  "plugins": [
+    {
+      "name": "web-print",
+      "source": "./",
+      "description": "Turn a website, or part of it, into an Excalidraw+ board of screenshots, from one request."
+    }
+  ]
+}

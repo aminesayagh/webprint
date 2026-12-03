@@ -16,3 +16,6 @@ runs/
 # Secrets (API keys) and local tool folders
 .env
 .claude/
+
+# Local boards
+boards/
