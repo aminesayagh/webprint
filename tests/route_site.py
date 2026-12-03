@@ -61,6 +61,13 @@ class Site:
                 self.end_headers()
                 self.wfile.write(body)
 
+            def do_HEAD(self):  # redirect checks: answered, not logged as page requests
+                found = site.pages.get(self.path)
+                self.send_response(404 if found is None else found[2] if found[0] == "redirect" else 200)
+                if found and found[0] == "redirect":
+                    self.send_header("Location", found[1])
+                self.end_headers()
+
             def log_message(self, *args):
                 pass
 

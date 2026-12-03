@@ -12,6 +12,8 @@ The parsing and filtering helpers are plain functions; only `discover` runs Scra
 import gzip
 import io
 import re
+import urllib.error
+import urllib.request
 from urllib.parse import urljoin, urlsplit
 
 from defusedxml import ElementTree
@@ -94,6 +96,34 @@ def looks_unsuitable(status: int, title: str | None) -> bool:
     return status != 200 or bool(title and _SOFT_404.search(title))
 
 
+USER_AGENT = "route-map (route inference; respects robots.txt)"
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # each hop is read by final_seed, with HEAD
+
+
+def final_seed(seed: str, hops: int = 5) -> str:
+    """The seed after its redirects, when they lead to another host (masayagh.com → www.masayagh.com):
+    every other host is left out of the map, so mapping from the first host would find nothing.
+
+    HEAD requests only, so no page is fetched outside the page budget. The seed itself when it does not
+    redirect elsewhere, or cannot be reached (discovery reports that)."""
+    opener, url = urllib.request.build_opener(_NoRedirect), seed
+    for _ in range(hops):
+        try:
+            opener.open(urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT}), timeout=20)
+            break  # no redirect
+        except urllib.error.HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
+                break
+            url = urljoin(url, e.headers["Location"])
+        except (OSError, ValueError):
+            break
+    return url if urlsplit(url).hostname != urlsplit(seed).hostname else seed
+
+
 def discover(seed: str, config: Config) -> dict:
     """Runs the crawl (blocking) and returns {"urls": [(url, source)], "redirects": {url: final},
     "observations": [PageObservation], "report": CrawlReport fields}."""
@@ -104,7 +134,7 @@ def discover(seed: str, config: Config) -> dict:
     page_budget = max(1, config.max_html_pages // 2)  # ponytail: half for discovery, half kept for validation
     process = AsyncCrawlerProcess(settings={
         "ROBOTSTXT_OBEY": True,
-        "USER_AGENT": "route-map (route inference; respects robots.txt)",
+        "USER_AGENT": USER_AGENT,
         "AUTOTHROTTLE_ENABLED": True,
         "AUTOTHROTTLE_START_DELAY": 0.25,
         "AUTOTHROTTLE_MAX_DELAY": 10,

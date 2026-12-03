@@ -25,6 +25,9 @@ uv run route-map https://shop.example/ --inventory urls.txt -o route-map.json   
 The six "Start a project" links (`?service=Product discovery`, `?service=Dashboards`, ...) are one
 family: their pages share a template and carry a contact form. The map took 12 requests.
 
+- **Seed redirect:** when the seed redirects to another host (`masayagh.com` → `www.masayagh.com`), that host
+  is mapped instead, since every other host is left out. The hops are followed with HEAD requests, so no
+  page is fetched outside the page budget.
 - **Discovery:** the crawler (Scrapy) obeys robots.txt and reads it for `Sitemap:` declarations. If there
   are none, it tries `/sitemap.xml` and `/sitemap_index.xml`, then relies on links.
   - **Sitemaps:** indexes are followed recursively, gzipped files included. Limits stop runaway files:

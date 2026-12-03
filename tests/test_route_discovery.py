@@ -3,7 +3,7 @@ import gzip
 import pytest
 
 from route_map.discovery import SitemapError, is_action, is_asset, read_sitemap, robots_sitemaps
-from route_site import URLSET, Site, html, index, urlset
+from route_site import URLSET, Site, html, index, redirect, urlset
 
 
 @pytest.fixture
@@ -131,3 +131,22 @@ def test_links_deeper_than_max_depth_are_not_fetched(tmp_path):
     data = site.map(tmp_path, "--max-depth", "2")
     assert "/d2" in site.requested and "/d3" not in site.requested
     assert any(u["crawl_url"].endswith("/d3") for u in data["urls"])  # still discovered, as a link
+
+
+def test_seed_that_redirects_to_another_host_is_mapped_on_that_host(tmp_path):
+    # 127.0.0.1 and localhost are two hosts on one server, like masayagh.com and www.masayagh.com.
+    def routes(base):
+        www = base.replace("127.0.0.1", "localhost")
+        page = "text/html; charset=utf-8"
+        return {
+            "/": redirect(www + "/home"),
+            "/robots.txt": ("text/plain", "User-agent: *\n"),
+            "/sitemap.xml": ("application/xml", urlset(www, ["/home", "/about", "/contact"])),
+            "/home": (page, html("Home", ["/about", "/contact"])),
+            "/about": (page, html("About", ["/home"])),
+            "/contact": (page, html("Contact", ["/home"])),
+        }
+
+    data = Site(routes).map(tmp_path)
+    assert data["seed"].startswith("http://localhost:")
+    assert {u["crawl_url"].split("/", 3)[3] for u in data["urls"]} >= {"home", "about", "contact"}
