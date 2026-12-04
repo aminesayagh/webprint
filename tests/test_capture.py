@@ -151,3 +151,36 @@ def test_content_revealed_by_scrolling_is_captured_revealed(tmp_path):  # MAS-17
     shot = tmp_path / "run" / "screenshot.png"
     assert pixel(shot, 100, 750) == [20, 20, 20]  # the fade-in, as it looks once scrolled past (not reset to 0)
     assert pixel(shot, 100, 1650) == [255, 200, 0]  # the curtain footer's panel, at the end of its sticky range
+
+
+def test_a_pinned_section_s_empty_scroll_distance_is_left_out(tmp_path):  # MAS-176
+    m = capture(fixture_url("pinned-runway.html"), tmp_path / "run", width=800, height=600)
+    assert m.status == "complete", m.error
+    shot = tmp_path / "run" / "screenshot.png"
+    assert pixel(shot, 100, 900) == [220, 30, 30]  # the pinned panel, at the top of its section
+    assert pixel(shot, 600, 1150) == [240, 240, 240]  # right after it, the catalogue: no empty navy runway
+    assert m.screenshot.height_px == 700 + 400 + 2000 + 600  # the catalogue keeps its height: real content
+
+
+@pytest.fixture(scope="module")
+def pinned_cases(tmp_path_factory):
+    out = tmp_path_factory.mktemp("pinned") / "run"
+    m = capture(fixture_url("pinned-cases.html"), out, width=800, height=600)
+    assert m.status == "complete", m.error
+    return m, out / "screenshot.png"
+
+
+def test_a_pinned_section_with_content_in_its_scroll_distance_keeps_its_height(pinned_cases):  # MAS-181
+    _, shot = pinned_cases
+    assert pixel(shot, 100, 700 + 900 + 50) == [255, 200, 0]  # the card placed 900 px down, where the page puts it
+    assert pixel(shot, 100, 700 + 900 + 150) == [10, 20, 80]  # still inside its section: not spilled over the next
+
+
+def test_a_shrunk_pinned_section_shows_its_first_panel_not_the_faded_in_ones(pinned_cases):  # MAS-182
+    _, shot = pinned_cases
+    assert pixel(shot, 100, 700 + 1800 + 100) == [200, 0, 200]  # panel one; panel two (blue) stays hidden
+
+
+def test_the_layout_is_waited_for_again_after_shrinking(pinned_cases):  # MAS-183
+    m, shot = pinned_cases
+    assert m.screenshot.height_px == 700 + 1800 + 400 + 600 + 200  # with what the page added after shrinking

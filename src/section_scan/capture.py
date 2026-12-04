@@ -68,27 +68,45 @@ _REMEMBER_SHOWN = """() => {
 #   page, is a reveal (a "curtain" footer, a pinned paragraph): it is drawn at the end of its range, as the
 #   board does for sticky sections. A transform moves it without changing its position, so the element data
 #   still says sticky; this rule is in its own sheet, removed before the offline copy is saved, because the
-#   board shoots sticky sections from that copy by scrolling it.
+#   board shoots sticky sections from that copy by scrolling it;
+# - a sticky element that is the only content of a container taller than that is a pinned section (an
+#   accordion or carousel driven by scrolling): the rest of the container is scroll distance, empty in a
+#   full-page screenshot, so the container is shrunk to the sticky element (MAS-176). This one changes the
+#   layout, so it stays in the offline copy, to match the element data.
 _SETTLE_REVEALS = """(view) => {
-  const rules = {opacity: [], sticky: []};
+  const rules = {opacity: [], sticky: [], layout: []};
   let n = 0;
   const mark = (el, css, kind) => { el.dataset.ssSettle ||= String(n++); rules[kind].push(`[data-ss-settle="${el.dataset.ssSettle}"]{${css}}`); };
   const fixed = (el) => { for (; el; el = el.parentElement) if (getComputedStyle(el).position === 'fixed') return true; return false; };
-  for (const [el, shown] of window.__ssShown || []) {
-    if (el.isConnected && +getComputedStyle(el).opacity < +shown && !fixed(el)) mark(el, `opacity: ${shown} !important`, 'opacity');
-  }
+  const shrunk = [];
   const page = (document.scrollingElement || document.documentElement).scrollHeight;
   for (const el of document.body.querySelectorAll('*')) {
     const style = getComputedStyle(el), parent = el.parentElement;
     if (style.position !== 'sticky' || !parent || parent === document.body) continue;
     const box = parent.getBoundingClientRect(), r = el.getBoundingClientRect();
-    if (r.top + scrollY < view || box.height >= page - 1) continue;  // a page-level pin (a nav bar) stays put
+    if (box.height >= page - 1) continue;  // a page-level pin (a nav bar) stays put
+    const alone = [...parent.children].every((c) => {
+      const cr = c.getBoundingClientRect(), position = getComputedStyle(c).position;
+      if (c === el || cr.height === 0 || position === 'fixed') return true;
+      return position === 'absolute' && cr.bottom <= r.bottom + 1;  // placed further down: content (MAS-181)
+    });
+    if (box.height > 2 * view + 1 && alone) {
+      mark(parent, 'height: auto !important; min-height: 0 !important', 'layout');
+      shrunk.push(parent);
+      continue;
+    }
+    if (r.top + scrollY < view) continue;  // a pin in the first screen is seen where it starts
     const shift = box.bottom - (parseFloat(getComputedStyle(parent).paddingBottom) || 0) - (parseFloat(style.marginBottom) || 0) - r.bottom;
     // ponytail: same two-screen rule as the board's sticky sections; longer pins are left where they start.
     // The transform replaces any the element had: fine for a panel, revisit if a pinned element is animated.
     if (box.height <= 2 * view + 1 && shift > 1) mark(el, `transform: translateY(${shift}px) !important`, 'sticky');
   }
-  for (const kind of ['opacity', 'sticky']) {
+  // A shrunk section shows its starting state: its panels keep the opacity they have at the top (MAS-182).
+  for (const [el, shown] of window.__ssShown || []) {
+    if (!el.isConnected || +getComputedStyle(el).opacity >= +shown || fixed(el)) continue;
+    if (!shrunk.some((s) => s.contains(el))) mark(el, `opacity: ${shown} !important`, 'opacity');
+  }
+  for (const kind of ['opacity', 'sticky', 'layout']) {
     document.getElementById(`ss-settle-${kind}`)?.remove();
     const sheet = document.createElement('style');
     sheet.id = `ss-settle-${kind}`;
@@ -96,6 +114,7 @@ _SETTLE_REVEALS = """(view) => {
     document.head.append(sheet);
   }
   delete window.__ssShown;
+  return rules.layout.length;
 }"""
 
 # Mirrors Playwright's screenshot animations="disabled": finish finite animations, cancel infinite ones,
@@ -251,7 +270,8 @@ def _run(page: Page, url, out_dir, manifest: Manifest, wait_for_operator, limits
     page.evaluate("() => window.scrollTo(0, 0)")
     r.images_ready = page.evaluate(_IMAGES_READY, limits.images_timeout_s * 1000)
     r.layout_stable_before_screenshot = _wait_stable(page, limits.stability_timeout_s)
-    page.evaluate(_SETTLE_REVEALS, page.viewport_size["height"])
+    if page.evaluate(_SETTLE_REVEALS, page.viewport_size["height"]):  # a pinned section shrank: the page may react
+        r.layout_stable_before_screenshot = _wait_stable(page, limits.stability_timeout_s)
     x, y = page.evaluate("() => [window.scrollX, window.scrollY]")
     manifest.scroll_reference = Point(x=x, y=y)
 

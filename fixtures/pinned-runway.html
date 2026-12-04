@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Pinned runway</title>
+<style>
+  body { margin: 0; }
+  #intro { height: 700px; background: rgb(255, 255, 255); }
+  /* A pinned section: a sticky panel is the only content of a container five screens tall. The rest of the
+     container is scroll distance, empty in a full-page screenshot. */
+  #runway { height: 3000px; background: rgb(10, 20, 80); }
+  #panel { position: sticky; top: 0; height: 400px; background: rgb(220, 30, 30); }
+  /* A catalogue: a label pinned while real items scroll past. Its height is content, not empty space. */
+  #catalog { display: flex; height: 2000px; }
+  #label { position: sticky; top: 0; width: 50%; height: 300px; }
+  #items { width: 50%; background: rgb(240, 240, 240); }
+  #after { height: 600px; background: rgb(30, 160, 60); }
+</style></head>
+<body>
+<div id="intro">Intro</div>
+<div id="runway"><div id="panel">Featured builds</div></div>
+<div id="catalog"><div id="label">Catalogue</div><div id="items">Items</div></div>
+<div id="after">After</div>
+</body></html>
