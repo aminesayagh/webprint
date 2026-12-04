@@ -55,6 +55,49 @@ _IMAGES_READY = """(ms) => new Promise(resolve => {
   setTimeout(() => resolve(false), ms);
 })"""
 
+# At the end of the scroll pass every element has been scrolled past: remember how visible each one is.
+_REMEMBER_SHOWN = """() => {
+  window.__ssShown = new Map();
+  for (const el of document.body.querySelectorAll('*')) window.__ssShown.set(el, getComputedStyle(el).opacity);
+}"""
+
+# Back at the top, show content as it looks once scrolled past (MAS-177):
+# - a fade-in tied to the scroll position resets on the way back up: keep the opacity it had at the bottom
+#   (only raised, never lowered, and not for fixed elements such as a back-to-top button);
+# - a sticky element below the first screen, in a container at most two screens tall that is not the whole
+#   page, is a reveal (a "curtain" footer, a pinned paragraph): it is drawn at the end of its range, as the
+#   board does for sticky sections. A transform moves it without changing its position, so the element data
+#   still says sticky; this rule is in its own sheet, removed before the offline copy is saved, because the
+#   board shoots sticky sections from that copy by scrolling it.
+_SETTLE_REVEALS = """(view) => {
+  const rules = {opacity: [], sticky: []};
+  let n = 0;
+  const mark = (el, css, kind) => { el.dataset.ssSettle ||= String(n++); rules[kind].push(`[data-ss-settle="${el.dataset.ssSettle}"]{${css}}`); };
+  const fixed = (el) => { for (; el; el = el.parentElement) if (getComputedStyle(el).position === 'fixed') return true; return false; };
+  for (const [el, shown] of window.__ssShown || []) {
+    if (el.isConnected && +getComputedStyle(el).opacity < +shown && !fixed(el)) mark(el, `opacity: ${shown} !important`, 'opacity');
+  }
+  const page = (document.scrollingElement || document.documentElement).scrollHeight;
+  for (const el of document.body.querySelectorAll('*')) {
+    const style = getComputedStyle(el), parent = el.parentElement;
+    if (style.position !== 'sticky' || !parent || parent === document.body) continue;
+    const box = parent.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top + scrollY < view || box.height >= page - 1) continue;  // a page-level pin (a nav bar) stays put
+    const shift = box.bottom - (parseFloat(getComputedStyle(parent).paddingBottom) || 0) - (parseFloat(style.marginBottom) || 0) - r.bottom;
+    // ponytail: same two-screen rule as the board's sticky sections; longer pins are left where they start.
+    // The transform replaces any the element had: fine for a panel, revisit if a pinned element is animated.
+    if (box.height <= 2 * view + 1 && shift > 1) mark(el, `transform: translateY(${shift}px) !important`, 'sticky');
+  }
+  for (const kind of ['opacity', 'sticky']) {
+    document.getElementById(`ss-settle-${kind}`)?.remove();
+    const sheet = document.createElement('style');
+    sheet.id = `ss-settle-${kind}`;
+    sheet.textContent = rules[kind].join(' ');
+    document.head.append(sheet);
+  }
+  delete window.__ssShown;
+}"""
+
 # Mirrors Playwright's screenshot animations="disabled": finish finite animations, cancel infinite ones,
 # so element extraction and the screenshot see the same frozen state.
 _FREEZE_ANIMATIONS = """() => document.getAnimations().forEach(a => {
@@ -203,10 +246,12 @@ def _run(page: Page, url, out_dir, manifest: Manifest, wait_for_operator, limits
     r.layout_stable_before_scroll = _wait_stable(page, limits.stability_timeout_s)
 
     manifest.scroll = _scroll_pass(page, limits)
+    page.evaluate(_REMEMBER_SHOWN)
 
     page.evaluate("() => window.scrollTo(0, 0)")
     r.images_ready = page.evaluate(_IMAGES_READY, limits.images_timeout_s * 1000)
     r.layout_stable_before_screenshot = _wait_stable(page, limits.stability_timeout_s)
+    page.evaluate(_SETTLE_REVEALS, page.viewport_size["height"])
     x, y = page.evaluate("() => [window.scrollX, window.scrollY]")
     manifest.scroll_reference = Point(x=x, y=y)
 
@@ -216,6 +261,7 @@ def _run(page: Page, url, out_dir, manifest: Manifest, wait_for_operator, limits
     manifest.extractor_version = EXTRACTOR_VERSION
     # An offline copy of the page as captured (DOM with element-id tags, styles, images, fonts; no scripts run
     # when it is opened again), so section screenshots can later hide what covers a section without a visit.
+    page.evaluate("() => document.getElementById('ss-settle-sticky')?.remove()")  # the board scrolls the copy itself
     page.evaluate(_EMBED_FONTS)
     cdp = page.context.new_cdp_session(page)
     (out_dir / "page.mhtml").write_text(cdp.send("Page.captureSnapshot", {"format": "mhtml"})["data"])

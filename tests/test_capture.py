@@ -127,3 +127,27 @@ def test_non_finite_scale_is_rejected_without_a_run_dir(tmp_path, scale):
     result = CliRunner().invoke(app, ["capture", "https://example.com", "-o", str(out), "--scale", scale])
     assert result.exit_code == 2
     assert not out.exists()
+
+
+def pixel(png: Path, x: int, y: int) -> list[int]:
+    import base64
+    from playwright.sync_api import sync_playwright
+    data = base64.b64encode(png.read_bytes()).decode()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content(f'<img id="i" src="data:image/png;base64,{data}">')
+        page.wait_for_function("document.getElementById('i').complete")
+        rgb = page.evaluate("""([x, y]) => { const i = document.getElementById('i'), c = document.createElement('canvas');
+            c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext('2d'); g.drawImage(i, 0, 0);
+            return [...g.getImageData(x, y, 1, 1).data.slice(0, 3)]; }""", [x, y])
+        browser.close()
+    return rgb
+
+
+def test_content_revealed_by_scrolling_is_captured_revealed(tmp_path):  # MAS-177
+    m = capture(fixture_url("scroll-reveal.html"), tmp_path / "run", width=800, height=600)
+    assert m.status == "complete", m.error
+    shot = tmp_path / "run" / "screenshot.png"
+    assert pixel(shot, 100, 750) == [20, 20, 20]  # the fade-in, as it looks once scrolled past (not reset to 0)
+    assert pixel(shot, 100, 1650) == [255, 200, 0]  # the curtain footer's panel, at the end of its sticky range
