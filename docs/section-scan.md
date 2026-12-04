@@ -36,7 +36,7 @@ and config always give the same ordered result.
 
 | Command | What it does |
 |---|---|
-| `capture URL -o DIR` | Loads the page once and saves `manifest.json`, `screenshot.png` and `elements.json`. It waits for fonts, images and layout within time limits, and scrolls within limits so lazy-loaded content appears. Add `--headed --manual-ready` to dismiss banners yourself before capture. |
+| `capture URL -o DIR` | Loads the page once and saves `manifest.json`, `screenshot.png` and `elements.json`. It waits for fonts, images and layout within time limits, and scrolls within limits so lazy-loaded content appears. Content revealed by scrolling is captured as it looks once scrolled past: a fade-in keeps its final opacity, and a sticky panel in a container at most two screens tall (a "curtain" footer) is drawn at the end of its range. Add `--headed --manual-ready` to dismiss banners yourself before capture. |
 | `detect DIR` | Writes `groups.json` (simplified visual groups), `candidates.json` (regions, boundaries and evidence) and `proposals.json` (decisions and proposed sections). |
 | `report DIR` | Writes `report.html` for the reviewed state, or the raw proposals if there is no review yet, and `report.json` (see below). |
 | `review DIR [CMD …]` | Interactive prompt, or one command: `list`, `inspect`, `rename`, `merge`, `split ID Y\|bN [crossing=above\|below]`, `adjust ID top=… bottom=…`, `exclude`, `confirm ID`, `confirm all`, `undo`, `report`, `finish`. |
