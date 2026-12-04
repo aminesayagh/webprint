@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import struct
+import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -25,8 +26,12 @@ LIVE_ONLY = {"canvas", "video", "iframe", "object", "embed"}
 DISPLAY_SCALE = 0.5  # board size of a section relative to its CSS size
 GAP_X, GAP_BREAKPOINT, GAP_Y = 400, 100, 60  # between pages, between a page's breakpoints, between sections
 NOTE_SIZE, ROW_NOTE_SIZE = 20, 28
+# ponytail: one budget for all images; 513 MB of 2x PNGs broke the upload, 25 MB is known to pass.
+IMAGE_BUDGET = 15_000_000  # bytes of images in the board file, as base64
+QUALITY = 0.85  # WebP and JPEG
+WEBP_MAX = 16383  # WebP's largest side; Chrome silently writes PNG past it, so longer images go to JPEG
 
-_CROP = """([rects, scale]) => {
+_CROP = """([rects, scale, mime, quality]) => {
   const img = document.getElementById('shot');
   return rects.map(([x, y, w, h]) => {
     x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
@@ -35,7 +40,7 @@ _CROP = """([rects, scale]) => {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
     c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, c.width, c.height);
-    return c.toDataURL('image/png').split(',')[1];
+    return c.toDataURL(mime, quality).split(',')[1];
   });
 }"""
 
@@ -129,12 +134,14 @@ class Cropper:
         context.close()
         return shots
 
-    def crop(self, png: bytes, rects: list[tuple[float, float, float, float]], scale: float = 1.0) -> list[bytes | None]:
-        """Crops of `png` (rects in screenshot pixels), resized by `scale`; None for an empty crop."""
+    def crop(
+        self, png: bytes, rects: list[tuple[float, float, float, float]], scale: float = 1.0, mime: str = "image/png",
+    ) -> list[bytes | None]:
+        """Crops of `png` (rects in screenshot pixels), resized by `scale`, encoded as `mime`; None for an empty crop."""
         data = base64.b64encode(png).decode()
         self._page.set_content(f'<img id="shot" src="data:image/png;base64,{data}">')
         self._page.wait_for_function("document.getElementById('shot').complete")
-        return [base64.b64decode(c) if c else None for c in self._page.evaluate(_CROP, [rects, scale])]
+        return [base64.b64decode(c) if c else None for c in self._page.evaluate(_CROP, [rects, scale, mime, QUALITY])]
 
 
 def _drifted(frame: dict, live: dict, tolerance: float = 0.1) -> bool:
@@ -313,6 +320,43 @@ def _png_size(png: bytes) -> tuple[int, int]:
     return struct.unpack(">II", png[16:24])  # width and height from the PNG header
 
 
+def _mime(image: bytes) -> str:
+    """The type the bytes really are: Chrome falls back to PNG when it can't write the one asked for."""
+    if image[:4] == b"RIFF" and image[8:12] == b"WEBP":
+        return "image/webp"
+    return "image/jpeg" if image[:2] == b"\xff\xd8" else "image/png"
+
+
+def _compress(cropper: "Cropper", pngs: list[bytes], budget: int = IMAGE_BUDGET) -> list[bytes]:
+    """The images as WebP (JPEG when a side passes WebP's limit), all shrunk by one factor until together
+    they fit `budget` bytes of base64."""
+    def encode(scale: float) -> list[bytes]:
+        out = []
+        for p in pngs:
+            w, h = _png_size(p)
+            s, image = scale, None
+            while image is None and s >= scale / 64:  # floor: a PNG Chrome can't draw at all is kept as it is
+                mime = "image/webp" if max(w, h) * s <= WEBP_MAX else "image/jpeg"
+                image = cropper.crop(p, [(0, 0, w, h)], s, mime)[0]
+                s /= 2  # too big for Chrome's canvas: halve this image's density until it can be drawn
+            out.append(image or p)
+        return out
+
+    def stored(images: list[bytes]) -> int:
+        return sum(4 * -(-len(i) // 3) for i in images)  # as base64 in the file
+
+    scale, images = 1.0, encode(1.0)
+    for _ in range(5):  # ponytail: five tries, each aimed from the last total; bytes don't follow pixels exactly
+        if stored(images) <= budget:
+            return images
+        scale *= 0.9 * (budget / stored(images)) ** 0.5  # bytes follow the pixel count, so the side by the square root
+        images = encode(scale)
+    if stored(images) > budget:
+        print(f"Warning: the board's images are {stored(images):,} bytes, over the budget of {budget:,}: "
+              "the upload may fail.", file=sys.stderr)
+    return images
+
+
 def _key(pos: dict) -> tuple:
     return tuple(round(pos[k]) for k in ("x", "y", "width", "height"))
 
@@ -379,7 +423,7 @@ def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) ->
     with its sections top to bottom, or the whole page as one image; a note at the top left of every
     column and image.
     """
-    elements, files = [], {}
+    elements, pngs = [], {}
     left = 0.0
     for c, target in enumerate(targets):
         for column in _columns(target, sections):
@@ -401,11 +445,8 @@ def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) ->
                 if png is None:
                     continue
                 file_id = hashlib.sha256(png).hexdigest()[:40]
-                files[file_id] = {
-                    "mimeType": "image/png", "id": file_id, "created": 1, "lastRetrieved": 1,
-                    "dataURL": "data:image/png;base64," + base64.b64encode(png).decode(),
-                }
-                # Full-resolution pixels drawn at board size: zooming in on the board stays sharp.
+                pngs[file_id] = png
+                # Full-resolution pixels drawn at board size: zooming in on the board stays sharp (within the budget).
                 w, h = (n * DISPLAY_SCALE / dsf for n in _png_size(png))
                 elements.append(_text(f"{prefix}-s{i}-note", left, y, label, NOTE_SIZE))
                 elements.append(_image(f"{prefix}-s{i}", left, y + NOTE_SIZE * 1.25 + 8, w, h, file_id))
@@ -413,6 +454,13 @@ def build_board(targets: list[Path], cropper: Cropper, sections: bool = True) ->
                 widest = max(widest, w)
             left += widest + GAP_BREAKPOINT
         left += GAP_X - GAP_BREAKPOINT
+    files = {
+        file_id: {
+            "mimeType": _mime(image), "id": file_id, "created": 1, "lastRetrieved": 1,
+            "dataURL": f"data:{_mime(image)};base64," + base64.b64encode(image).decode(),
+        }
+        for file_id, image in zip(pngs, _compress(cropper, list(pngs.values())))
+    }
     for n, el in enumerate(elements):
         el["index"] = _index(n)  # Excalidraw+ refuses elements without their z-order key
     return {

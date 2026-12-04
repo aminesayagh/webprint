@@ -31,6 +31,23 @@ def pixel(png: bytes, x: int, y: int) -> list[int]:
     return rgb
 
 
+def near(rgb: list[int], expected: list[int], tolerance: int = 8) -> bool:
+    """Board images are lossy (WebP or JPEG): colours move by a few units."""
+    return all(abs(a - b) <= tolerance for a, b in zip(rgb, expected))
+
+
+def image_size(image: bytes) -> tuple[int, int]:
+    data = base64.b64encode(image).decode()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content(f'<img id="i" src="data:image/png;base64,{data}">')
+        page.wait_for_function("document.getElementById('i').complete")
+        size = page.evaluate("() => [document.getElementById('i').naturalWidth, document.getElementById('i').naturalHeight]")
+        browser.close()
+    return tuple(size)
+
+
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
     root = tmp_path_factory.mktemp("board") / "runs"
@@ -79,7 +96,7 @@ def test_board_has_a_column_per_page_and_breakpoint_with_sections_top_to_bottom(
         for image in images:
             label = elements[image["id"] + "-note"]
             assert label["x"] == image["x"] and label["y"] < image["y"]  # note at the section's top left
-            assert scene["files"][image["fileId"]]["dataURL"].startswith("data:image/png;base64,")
+            assert scene["files"][image["fileId"]]["dataURL"].startswith("data:image/webp;base64,")
     order = {s["id"]: n for n, s in enumerate(json.loads((site / "report.json").read_text())["sections"], 1)}
 
     def numbers(prefix):  # section numbers shown in a column ("3. flow" -> 3)
@@ -133,7 +150,7 @@ def test_each_breakpoint_column_is_cropped_from_its_own_screenshot(runs, tmp_pat
     label = next(e for e in scene["elements"] if e["id"].startswith("page0-mobile-s") and e.get("text", "").startswith(f"{n}. "))
     image = next(e for e in scene["elements"] if e["id"] == label["id"].removesuffix("-note"))
     png = base64.b64decode(scene["files"][image["fileId"]]["dataURL"].split(",", 1)[1])
-    assert pixel(png, 3, 3) == [230, 230, 255]  # the mobile-only section's own background
+    assert near(pixel(png, 3, 3), [230, 230, 255])  # the mobile-only section's own background
 
 
 
@@ -169,7 +186,7 @@ def test_board_uses_the_clean_section_screenshot(covered, tmp_path):
     scene = json.loads(out.read_text())
     image = next(e for e in scene["elements"] if e["id"] == f"page0-page-s{index}")
     png = base64.b64decode(scene["files"][image["fileId"]]["dataURL"].split(",", 1)[1])
-    assert pixel(png, 5, 220) == [200, 30, 30]  # half size: y 440 of the section, still the section's own red
+    assert near(pixel(png, 5, 220), [200, 30, 30])  # half size: y 440 of the section, still the section's own red
 
 
 def test_captures_without_an_offline_copy_fall_back_to_cropping(covered, tmp_path):
@@ -281,7 +298,7 @@ def test_board_image_keeps_the_shot_proportions(covered, tmp_path):
     scene = json.loads(out.read_text())
     for image in (e for e in scene["elements"] if e["type"] == "image"):
         png = base64.b64decode(scene["files"][image["fileId"]]["dataURL"].split(",", 1)[1])
-        w, h = struct.unpack(">II", png[16:24])
+        w, h = image_size(png)
         assert (image["width"] * 2, image["height"] * 2) == (w, h)  # every pixel kept, drawn at half size, unstretched
 
 
@@ -362,3 +379,96 @@ def test_z_order_keys_increase_as_text():
     keys = [_index(n) for n in range(62 + 62 * 62 + 5)]
     assert keys[:2] == ["a0", "a1"] and keys[62] == "b00"
     assert keys == sorted(keys) and len(set(keys)) == len(keys)
+
+
+def noise_png(w: int, h: int, row=None) -> bytes:
+    """Random pixels: they don't compress, so their size follows the pixel count. `row` gives fixed rows instead."""
+    import os, zlib
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\0" + (row or os.urandom(w * 3)) for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def test_board_images_are_webp_jpeg_past_its_limit_and_shrunk_to_the_budget():
+    from section_scan.board import Cropper, _compress, _mime
+    with Cropper() as cropper:
+        square = noise_png(400, 400)
+        [tall] = cropper.crop(noise_png(10, 400), [(0, 0, 10, 400)], 41)  # 410 x 16,400: past WebP's 16,383
+        assert [_mime(i) for i in _compress(cropper, [square, tall])] == ["image/webp", "image/jpeg"]
+        big = _compress(cropper, [square, tall])
+        small = _compress(cropper, [square, tall], budget=sum(map(len, big)) // 4)
+    assert sum(map(len, small)) <= sum(map(len, big)) // 4
+    assert [_mime(i) for i in small] == ["image/webp", "image/webp"]  # shrunk under the limit: WebP again
+
+
+def stored(images: list[bytes]) -> int:
+    """Bytes the images take in the board file: base64 text."""
+    return sum(len(base64.b64encode(i)) for i in images)
+
+
+def test_images_are_shrunk_until_they_fit_the_budget():  # MAS-156
+    from section_scan.board import Cropper, _compress
+    with Cropper() as cropper:
+        [tall] = cropper.crop(noise_png(10, 400), [(0, 0, 10, 400)], 41)  # big blocks: compress unlike noise
+        images = [noise_png(400, 400), tall]
+        budget = stored(_compress(cropper, images)) // 30
+        assert stored(_compress(cropper, images, budget=budget)) <= budget
+
+
+def test_image_too_big_for_the_canvas_is_drawn_at_a_lower_density():  # MAS-157, MAS-162
+    from section_scan.board import Cropper, _compress
+    huge = noise_png(10, 66_000)  # past Chrome's canvas at full size
+    with Cropper() as cropper:
+        [image] = _compress(cropper, [huge])
+    assert image_size(image) == (5, 33_000)
+
+
+def test_budget_counts_the_images_as_stored_in_the_file():  # MAS-160
+    from section_scan.board import Cropper, _compress
+    with Cropper() as cropper:
+        image = [noise_png(400, 400)]
+        raw = sum(map(len, _compress(cropper, image)))
+        assert stored(_compress(cropper, image, budget=raw + 1)) <= raw + 1  # base64 is a third bigger: shrink
+
+
+def test_docs_keep_the_sections_bullet_whole():  # MAS-158
+    docs = (Path(__file__).parent.parent / "docs" / "section-scan.md").read_text()
+    assert "absent from that column.\n    This needs `detect` and `report` first." in docs
+
+
+def test_an_image_too_big_for_the_canvas_does_not_shrink_the_others():  # MAS-162
+    from section_scan.board import Cropper, _compress
+    square, huge = noise_png(400, 400), noise_png(10, 66_000)
+    with Cropper() as cropper:
+        [half] = cropper.crop(huge, [(0, 0, 10, 66_000)], 0.5, "image/jpeg")  # what Chrome can draw of it
+        [full] = _compress(cropper, [square])
+        budget = stored([full, half]) * 2  # room for the square at full size and the halved tall image
+        out = _compress(cropper, [square, huge], budget=budget)
+    assert image_size(out[0]) == (400, 400)
+
+
+def test_images_still_over_the_budget_give_a_warning(capsys):  # MAS-163
+    from section_scan.board import Cropper, _compress
+    with Cropper() as cropper:
+        _compress(cropper, [noise_png(400, 400)], budget=100)  # out of reach
+    assert "over the budget" in capsys.readouterr().err
+
+
+def test_docs_say_which_images_stay_png():  # MAS-170
+    docs = (Path(__file__).parent.parent / "docs" / "section-scan.md").read_text()
+    assert "stays as PNG" in docs and "counts toward the 15 MB" in docs
+
+
+def test_an_image_chrome_cant_draw_is_tried_down_to_one_64th():  # MAS-173
+    from section_scan.board import _compress
+    tried = []
+
+    class Refuses:  # Chrome failing to draw the image at any density
+        def crop(self, png, rects, scale=1.0, mime="image/png"):
+            tried.append(scale)
+            return [None]
+
+    png = noise_png(4, 4)
+    assert _compress(Refuses(), [png]) == [png]  # kept as PNG
+    assert min(tried) == 1 / 64
