@@ -9,6 +9,7 @@ environment variable or else from a file in ~/.config/excalidraw/ (the key is ne
 """
 import json
 import os
+import shlex
 import sys
 import urllib.error
 import urllib.request
@@ -48,7 +49,13 @@ def main() -> None:
     else:
         created = call("POST", "/scenes", json.dumps({"name": name, "collectionId": collection}).encode())
         scene_id = (created.get("metadata") or created)["id"]
-    call("PUT", f"/scenes/{scene_id}/content", json.dumps(scene).encode())
+        print(f"Board created, still empty: {scene_id}", file=sys.stderr)
+    try:
+        call("PUT", f"/scenes/{scene_id}/content", json.dumps(scene).encode())
+    except BaseException as e:  # any failure, Ctrl+C included: the board exists, say how to fill it
+        retry = shlex.join([sys.executable, str(Path(__file__).resolve()), str(board.resolve()), name, scene_id])
+        reason = e.code if isinstance(e, SystemExit) else repr(e)  # the API's own words, as plain text
+        sys.exit(f"Filling board {scene_id} failed: {reason}\nFix the cause, then fill the same board: {retry}")
     print(f"https://app.excalidraw.com/s/{workspace}/{scene_id}")
 
 

@@ -115,6 +115,12 @@ Each load is a normal run in `DIR/laptop`, `DIR/tablet`, `DIR/mobile`, so `revie
   - **Sections, with `--sections`:** top to bottom in each column, each with a note at its top left (its
     confirmed or proposed label, or its role). A section hidden at a breakpoint is absent from that column.
     This needs `detect` and `report` first.
+  - **Image size:** images are stored as WebP, or JPEG when a side passes WebP's 16,383 px limit. When
+    together they pass 15 MB in the file, every image is shrunk by the same factor until they fit (five
+    tries at most; a warning says when they still don't), so the board stays small enough to upload. Each
+    image keeps its size on the board; only its pixel density drops. An image too big for Chrome to
+    redraw is halved until it can be drawn. An image Chrome can't draw at all (even 64 times smaller), or
+    can't write as WebP or JPEG, stays as PNG and still counts toward the 15 MB.
   - **Which captures:** without arguments it takes the most recent capture of each page in `./runs`;
     pass folders to choose.
 
