@@ -1,5 +1,7 @@
 # webprint
 
+![web-print: one request, a whole website on one Excalidraw+ board](docs/cover.jpg)
+
 **Screenshot a website, page by page and section by section, and lay it out on an Excalidraw board.**
 
 webprint opens pages in a real browser at laptop, tablet and mobile sizes, splits each page into its
