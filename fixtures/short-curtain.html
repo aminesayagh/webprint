@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Short curtain</title>
+<style>
+  body { margin: 0; }
+  /* A short page: one screen of content, drawn in front of the footer. */
+  #content { position: relative; z-index: 1; height: 600px; background: rgb(255, 255, 255); }
+  /* A "curtain" footer pulled up under the content: it starts inside the first screen (MAS-186). */
+  #footer { position: relative; z-index: 0; margin-top: -400px; height: 800px; background: rgb(30, 80, 220); }
+  #panel { position: sticky; top: 0; height: 400px; box-sizing: border-box; padding-top: 200px; }
+  #mark { height: 100px; background: rgb(255, 200, 0); }
+</style></head>
+<body>
+<div id="content">Content</div>
+<div id="footer"><div id="panel"><div id="mark">Let's work together</div></div></div>
+</body></html>

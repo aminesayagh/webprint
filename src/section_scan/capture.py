@@ -90,12 +90,18 @@ _SETTLE_REVEALS = """(view) => {
       if (c === el || cr.height === 0 || position === 'fixed') return true;
       return position === 'absolute' && cr.bottom <= r.bottom + 1;  // placed further down: content (MAS-181)
     });
+    // A curtain (a footer pulled up under the page) is overlapped by what comes before it, which slides off
+    // as the page scrolls; a pinned section isn't (MAS-186).
+    // ponytail: only the direct previous sibling is checked; walk up the wrappers if a site needs it.
+    const prev = parent.previousElementSibling;
+    const curtain = !!prev && prev.getBoundingClientRect().bottom > box.top + 1;
+    const first = r.top + scrollY < view;
     if (box.height > 2 * view + 1 && alone) {
       mark(parent, 'height: auto !important; min-height: 0 !important', 'layout');
       shrunk.push(parent);
       continue;
     }
-    if (r.top + scrollY < view) continue;  // a pin in the first screen is seen where it starts
+    if (first && !curtain) continue;  // a pin in the first screen (a hero) is seen where it starts
     const shift = box.bottom - (parseFloat(getComputedStyle(parent).paddingBottom) || 0) - (parseFloat(style.marginBottom) || 0) - r.bottom;
     // ponytail: same two-screen rule as the board's sticky sections; longer pins are left where they start.
     // The transform replaces any the element had: fine for a panel, revisit if a pinned element is animated.
