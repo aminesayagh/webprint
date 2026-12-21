@@ -184,3 +184,12 @@ def test_a_shrunk_pinned_section_shows_its_first_panel_not_the_faded_in_ones(pin
 def test_the_layout_is_waited_for_again_after_shrinking(pinned_cases):  # MAS-183
     m, shot = pinned_cases
     assert m.screenshot.height_px == 700 + 1800 + 400 + 600 + 200  # with what the page added after shrinking
+
+
+def test_a_curtain_footer_in_the_first_screen_shows_its_content(tmp_path):  # MAS-186
+    m = capture(fixture_url("short-curtain.html"), tmp_path / "run", width=800, height=600)
+    assert m.status == "complete", m.error
+    shot = tmp_path / "run" / "screenshot.png"
+    assert m.screenshot.height_px == 600 - 400 + 800
+    assert pixel(shot, 100, 600 + 200 + 50) == [255, 200, 0]  # the footer's panel, at the end of its range
+
